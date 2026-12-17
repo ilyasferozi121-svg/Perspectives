@@ -113,8 +113,20 @@ jobs:
             echo "::warning::The publication domain does not resolve yet. Check the perspectives CNAME."
             exit 0
           fi
-          if ! curl -fsS --retry 2 --max-time 12 --output /dev/null "$ORIGIN/"; then
-            echo "::warning::DNS resolves, but the homepage is not available over verified HTTPS yet. Check Pages certificate status."
+          if curl -fsS --retry 2 --max-time 12 --output /dev/null "$ORIGIN/"; then
+            echo "HTTPS connection verified."
+          else
+            failure=$?
+            if command -v dig >/dev/null && dig +short +time=3 +tries=2 "$host" CNAME | grep -Fxiq 'ilyasferozi121-svg.github.io.'; then
+              echo "::notice::The public CNAME points to ilyasferozi121-svg.github.io."
+            else
+              echo "::warning::DNS resolves but the expected GitHub Pages CNAME could not be confirmed. Check the DNS-only record."
+            fi
+            case "$failure" in
+              60) echo "::warning::The HTTPS certificate is not valid for Perspectives yet. Check certificate issuance in Pages settings." ;;
+              22) echo "::warning::HTTPS connected but the homepage returned an HTTP error. Check the Pages deployment." ;;
+              *) echo "::warning::The HTTPS check failed with curl error $failure. Retry after DNS and certificate provisioning." ;;
+            esac
             exit 0
           fi
           echo "ready=true" >> "$GITHUB_OUTPUT"
